@@ -8,7 +8,7 @@
 @media(prefers-color-scheme:dark){:root{--bg:#0f1520;--c:#18212f;--t:#e8edf5}}
 *{box-sizing:border-box}
 body{margin:0;min-height:100vh;display:flex;flex-direction:column;align-items:center;gap:14px;
-  padding:24px 14px calc(24px + env(safe-area-inset-bottom,0px));font-family:system-ui,sans-serif;background:var(--bg);color:var(--t)}
+padding:24px 14px calc(24px + env(safe-area-inset-bottom,0px));font-family:system-ui,sans-serif;background:var(--bg);color:var(--t)}
 .logo{text-align:center}.logo span{font-size:2.6rem}.logo h1{margin:2px 0 0;letter-spacing:.12em;font-size:1.5rem}
 .box{width:100%;max-width:400px;background:var(--c);border-radius:16px;padding:18px;box-shadow:0 4px 16px #0002}
 .tabs{display:flex;gap:6px;margin-bottom:10px}
@@ -27,56 +27,55 @@ fieldset{border:0;margin:0;padding:0;min-width:0}
 fieldset:disabled{opacity:.45}
 .etape{margin:16px 0 0;font-size:.78rem;font-weight:700;letter-spacing:.06em;text-transform:uppercase;opacity:.7}
 #code{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:1.5rem;font-weight:700;letter-spacing:.35em;text-align:center;
-  background:#2563eb14;border-color:var(--m)}
+background:#2563eb14;border-color:var(--m)}
+.info{margin:4px 0 0;font-size:.78rem;opacity:.7}
 </style></head><body>
 <div class="logo"><span>🎓</span><h1>KALASA</h1></div>
-
 <div class="box">
-  <div class="tabs"><button id="ta" class="on">Activer mon compte</button><button id="tb">Je ne suis pas inscrit(e)</button></div>
+<div class="tabs"><button id="ta" class="on">Activer mon compte</button><button id="tb">Je ne suis pas inscrit(e)</button></div>
 
-  <form id="fa" autocomplete="off" novalidate onsubmit="return false">
-    <p class="sub">Vous devez déjà être inscrit(e). Saisissez les informations de votre fiche : votre code d'activation s'affiche automatiquement.</p>
+<form id="fa" autocomplete="off" novalidate onsubmit="return false">
+<p class="sub">Vous devez déjà être inscrit(e). Saisissez les informations de votre fiche : votre code d'activation s'affiche automatiquement.</p>
+<p class="etape">Étape 1 — Votre inscription</p>
+<label>Matricule *</label><input id="mat" placeholder="ex : 2025-0001" autocapitalize="characters" autocomplete="off">
+<label>Nom de famille *</label><input id="nom" autocomplete="off">
+<label>Date de naissance *</label><input id="naiss" type="date">
+<label>Code d'activation (automatique)</label><input id="code" readonly tabindex="-1" placeholder="······" aria-live="polite">
+<p class="err" id="ea" role="alert"></p><p class="ok" id="sa"></p>
+<fieldset id="f2" disabled>
+<p class="etape">Étape 2 — Votre accès</p>
+<label>Choisissez un identifiant *</label><input id="login" autocapitalize="none" autocomplete="username" placeholder="ex : junior.m">
+<label>Mot de passe * (8 caractères min.)</label><input id="m1" type="password" autocomplete="new-password">
+<label>Confirmer le mot de passe *</label><input id="m2" type="password" autocomplete="new-password">
+<p class="err" id="eb2" role="alert"></p>
+<button class="go" id="ba" type="button">Activer mon compte</button>
+</fieldset>
+</form>
 
-    <p class="etape">Étape 1 — Votre inscription</p>
-    <label>Matricule *</label><input id="mat" placeholder="ex : 2025-0001" autocapitalize="characters" autocomplete="off">
-    <label>Nom de famille *</label><input id="nom" autocomplete="off">
-    <label>Date de naissance *</label><input id="naiss" type="date">
-    <label>Code d'activation (automatique)</label><input id="code" readonly tabindex="-1" placeholder="······" aria-live="polite">
-    <p class="err" id="ea" role="alert"></p><p class="ok" id="sa"></p>
-
-    <fieldset id="f2" disabled>
-      <p class="etape">Étape 2 — Votre accès</p>
-      <label>Choisissez un identifiant *</label><input id="login" autocapitalize="none" autocomplete="username" placeholder="ex : junior.m">
-      <label>Mot de passe * (8 caractères min.)</label><input id="m1" type="password" autocomplete="new-password">
-      <label>Confirmer le mot de passe *</label><input id="m2" type="password" autocomplete="new-password">
-      <p class="err" id="eb2" role="alert"></p>
-      <button class="go" id="ba" type="button">Activer mon compte</button>
-    </fieldset>
-  </form>
-
-  <form id="fb" autocomplete="off" style="display:none" onsubmit="return false">
-    <p class="sub">Pas encore inscrit(e) ? Envoyez votre demande : le secrétariat la validera.</p>
-    <div class="r2"><div><label>Nom *</label><input id="bn"></div><div><label>Postnom</label><input id="bp"></div></div>
-    <label>Prénom *</label><input id="bpr">
-    <div class="r2"><div><label>Sexe *</label><select id="bs"><option value="">Choisir…</option><option value="M">Masculin</option><option value="F">Féminin</option></select></div>
-    <div><label>Naissance *</label><input id="bd" type="date"></div></div>
-    <label>Établissement souhaité *</label><select id="etb"><option value="">Chargement…</option></select>
-    <label>Classe souhaitée</label><input id="cv" placeholder="ex : 1ère année">
-    <label>École de provenance</label><input id="be">
-    <label>Téléphone d'un parent</label><input id="bt" type="tel">
-    <p class="err" id="eb" role="alert"></p><p class="ok" id="okb"></p>
-    <button class="go" id="bs2" type="button">Envoyer ma demande</button>
-  </form>
+<form id="fb" autocomplete="off" style="display:none" onsubmit="return false">
+<p class="sub">Pas encore inscrit(e) ? Envoyez votre demande : le secrétariat la validera.</p>
+<div class="r2"><div><label>Nom *</label><input id="bn"></div><div><label>Postnom</label><input id="bp"></div></div>
+<label>Prénom *</label><input id="bpr">
+<div class="r2"><div><label>Sexe *</label><select id="bs"><option value="">Choisir…</option><option value="M">Masculin</option><option value="F">Féminin</option></select></div>
+<div><label>Naissance *</label><input id="bd" type="date"></div></div>
+<label>Établissement souhaité *</label><select id="etb"><option value="">Chargement…</option></select>
+<label>Classe souhaitée</label>
+<select id="cvs" style="display:none"></select>
+<input id="cv" placeholder="Choisissez d'abord l'établissement (ex : 1ère année)">
+<p class="info" id="infoCl"></p>
+<label>École de provenance</label><input id="be">
+<label>Téléphone d'un parent</label><input id="bt" type="tel">
+<p class="err" id="eb" role="alert"></p><p class="ok" id="okb"></p>
+<button class="go" id="bs2" type="button">Envoyer ma demande</button>
+</form>
 </div>
 <p style="font-size:.85rem"><a href="login.html">← Retour à la connexion</a></p>
 
 <script type="module">
 /* Nom (slug) de la fonction activer_eleve dans son adresse /functions/v1/... */
 const FONCTION = 'activer_eleve';
-
 const $ = i => document.getElementById(i);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-
 let K;
 try { K = await import('./kalasa-db.js'); }
 catch (e) { $('ea').textContent = 'Erreur de chargement de kalasa-db.js : ' + e.message; throw e; }
@@ -141,7 +140,6 @@ async function activer() {
       code: $('code').value, identifiant: login, mot_de_passe: $('m1').value
     });
     if (!r.ok) throw new Error(r.message);
-
     /* Connexion automatique : même chemin que login.html */
     try {
       const email = await emailPour(login);
@@ -170,19 +168,47 @@ $('ba').addEventListener('click', activer);
   if (!l.length) $('eb').textContent = r.ok ? 'L\'école n\'est pas encore configurée.' : r.message;
 })();
 
+/* Classes de l'établissement choisi (liste de choix) ; sinon l'ancien champ texte reste affiché */
+async function chargerClasses() {
+  const id = $('etb').value, s = $('cvs'), t = $('cv'), info = $('infoCl');
+  s.style.display = 'none'; s.innerHTML = '';
+  t.style.display = 'block'; info.textContent = '';
+  if (!id) return;
+  info.textContent = '⏳ Chargement des classes…';
+  const { data, error } = await sb.rpc('kalasa_classes_publiques', { p_etab: id });
+  if (id !== $('etb').value) return; /* l'utilisateur a changé d'établissement entre-temps */
+  const l = error ? [] : (Array.isArray(data) ? data : []);
+  if (!l.length) {
+    t.placeholder = 'Écrivez la classe souhaitée (ex : 1ère année)';
+    info.textContent = 'Aucune classe publiée pour cet établissement : écrivez la classe souhaitée.';
+    return;
+  }
+  s.innerHTML = '<option value="">Choisir la classe…</option>' + l.map(c => {
+    const nom = c.nom + (c.option ? ' — ' + c.option : '');
+    return `<option value="${esc(nom)}">${esc(nom)}${c.type ? ' (' + esc(c.type) + ')' : ''}</option>`;
+  }).join('');
+  s.style.display = 'block'; t.style.display = 'none';
+  info.textContent = l.length + ' classe' + (l.length > 1 ? 's' : '') + ' disponible' + (l.length > 1 ? 's' : '') + (l[0].annee ? ' — année ' + l[0].annee : '');
+}
+$('etb').addEventListener('change', chargerClasses);
+
 $('bs2').addEventListener('click', async () => {
   const err = $('eb'), ok = $('okb'), btn = $('bs2'); err.textContent = ''; ok.textContent = '';
+  const listeAffichee = $('cvs').style.display !== 'none';
   const d = {
     action: 'demander', nom: $('bn').value.trim(), postnom: $('bp').value.trim(), prenom: $('bpr').value.trim(),
     sexe: $('bs').value, naissance: $('bd').value, etablissement_id: $('etb').value,
-    classe_souhaitee: $('cv').value.trim(), ecole_provenance: $('be').value.trim(), telephone: $('bt').value.trim()
+    classe_souhaitee: (listeAffichee ? $('cvs').value : $('cv').value).trim(),
+    ecole_provenance: $('be').value.trim(), telephone: $('bt').value.trim()
   };
   if (!d.nom || !d.prenom || !d.sexe || !d.naissance || !d.etablissement_id) { err.textContent = 'Remplissez les champs obligatoires (*).'; return; }
+  if (listeAffichee && !d.classe_souhaitee) { err.textContent = 'Choisissez la classe souhaitée.'; return; }
   btn.disabled = true;
   const r = await appeler(d);
   btn.disabled = false;
   if (!r.ok) { err.textContent = r.message; return; }
   $('fb').reset();
+  chargerClasses();
   ok.textContent = '✅ Demande envoyée. Présentez-vous au secrétariat : après validation, vous recevrez votre matricule et pourrez activer votre compte.';
 });
 </script>
