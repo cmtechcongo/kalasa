@@ -20,6 +20,7 @@ select option{color:#000}
 .r2{display:grid;grid-template-columns:1fr 1fr;gap:8px}
 .go{width:100%;margin-top:14px;padding:14px;border:0;border-radius:10px;background:var(--m);color:#fff;font-size:1.02rem;font-weight:600;cursor:pointer}
 .go:disabled{opacity:.55}
+.go.sec{background:#8883;color:inherit;font-weight:500}
 .err{min-height:1.3em;margin:8px 0 0;color:#dc2626;font-size:.88rem;word-break:break-word}.ok{color:#16a34a;font-size:.92rem;margin:8px 0 0}
 .sub{margin:0 0 4px;font-size:.85rem;opacity:.75}a{color:inherit}
 /* Activation en 2 étapes */
@@ -29,6 +30,14 @@ fieldset:disabled{opacity:.45}
 #code{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:1.5rem;font-weight:700;letter-spacing:.35em;text-align:center;
 background:#2563eb14;border-color:var(--m)}
 .info{margin:4px 0 0;font-size:.78rem;opacity:.7}
+/* Documents à fournir */
+.doc{border:1px dashed #8886;border-radius:10px;padding:10px;margin-top:8px}
+.dl{font-size:.88rem;font-weight:600;margin-bottom:8px}
+.up{position:relative;display:inline-block;margin:0;padding:10px 14px;border-radius:10px;background:var(--m);color:#fff;
+font-size:.9rem;font-weight:600;opacity:1;cursor:pointer;overflow:hidden}
+.up input{position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer;padding:0;border:0}
+.nm{display:block;margin-top:8px;font-size:.8rem;opacity:.8;word-break:break-word}
+.nm.bad{color:#dc2626;opacity:1}
 </style></head><body>
 <div class="logo"><span>🎓</span><h1>KALASA</h1></div>
 <div class="box">
@@ -53,20 +62,32 @@ background:#2563eb14;border-color:var(--m)}
 </form>
 
 <form id="fb" autocomplete="off" style="display:none" onsubmit="return false">
+<div id="saisie">
 <p class="sub">Pas encore inscrit(e) ? Envoyez votre demande : le secrétariat la validera.</p>
 <div class="r2"><div><label>Nom *</label><input id="bn"></div><div><label>Postnom</label><input id="bp"></div></div>
 <label>Prénom *</label><input id="bpr">
 <div class="r2"><div><label>Sexe *</label><select id="bs"><option value="">Choisir…</option><option value="M">Masculin</option><option value="F">Féminin</option></select></div>
 <div><label>Naissance *</label><input id="bd" type="date"></div></div>
 <label>Établissement souhaité *</label><select id="etb"><option value="">Chargement…</option></select>
-<label>Classe souhaitée</label>
+<label>Classe souhaitée *</label>
 <select id="cvs" style="display:none"></select>
 <input id="cv" placeholder="Choisissez d'abord l'établissement (ex : 1ère année)">
 <p class="info" id="infoCl"></p>
+<div id="docs"></div>
 <label>École de provenance</label><input id="be">
 <label>Téléphone d'un parent</label><input id="bt" type="tel">
-<p class="err" id="eb" role="alert"></p><p class="ok" id="okb"></p>
+<p class="err" id="eb" role="alert"></p>
+<p class="info" id="infoEnv"></p>
 <button class="go" id="bs2" type="button">Envoyer ma demande</button>
+</div>
+
+<div id="apres" style="display:none">
+<p class="ok" id="okb"></p>
+<p class="sub">Numéro de dossier : <b id="ref"></b></p>
+<p class="err" id="epdf" role="alert"></p>
+<button class="go" id="pdf" type="button">📄 Télécharger ma fiche d'inscription provisoire (PDF)</button>
+<button class="go sec" id="nouv" type="button">Faire une autre demande</button>
+</div>
 </form>
 </div>
 <p style="font-size:.85rem"><a href="login.html">← Retour à la connexion</a></p>
@@ -74,6 +95,8 @@ background:#2563eb14;border-color:var(--m)}
 <script type="module">
 /* Nom (slug) de la fonction activer_eleve dans son adresse /functions/v1/... */
 const FONCTION = 'activer_eleve';
+const BUCKET = 'documents-demandes';
+const MAX = 5 * 1024 * 1024;           /* 5 Mo par document */
 const $ = i => document.getElementById(i);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 let K;
@@ -159,6 +182,13 @@ async function activer() {
 $('ba').addEventListener('click', activer);
 
 /* ---------- B. Demande d'inscription (validée ensuite par le secrétariat) ---------- */
+let CL = {};          /* classes de l'établissement choisi, par identifiant */
+let ANNEE = '';       /* année scolaire des classes affichées */
+let REQ = [];         /* documents obligatoires de la classe choisie */
+let FICHIERS = {};    /* documents prêts à l'envoi, par code */
+let ENV = null;       /* envoi déjà fait (évite de renvoyer les fichiers si on réessaie) */
+let SNAP = null;      /* données de la dernière demande, pour la fiche PDF */
+
 (async () => {
   const r = await appeler({ action: 'etablissements' });
   const l = r.ok ? (r.etablissements || []) : [];
@@ -168,11 +198,12 @@ $('ba').addEventListener('click', activer);
   if (!l.length) $('eb').textContent = r.ok ? 'L\'école n\'est pas encore configurée.' : r.message;
 })();
 
-/* Classes de l'établissement choisi (liste de choix) ; sinon l'ancien champ texte reste affiché */
+/* --- Classes de l'établissement choisi --- */
 async function chargerClasses() {
   const id = $('etb').value, s = $('cvs'), t = $('cv'), info = $('infoCl');
-  s.style.display = 'none'; s.innerHTML = '';
+  s.style.display = 'none'; s.innerHTML = ''; CL = {}; ANNEE = '';
   t.style.display = 'block'; info.textContent = '';
+  await majDocs();
   if (!id) return;
   info.textContent = '⏳ Chargement des classes…';
   const { data, error } = await sb.rpc('kalasa_classes_publiques', { p_etab: id });
@@ -183,33 +214,213 @@ async function chargerClasses() {
     info.textContent = 'Aucune classe publiée pour cet établissement : écrivez la classe souhaitée.';
     return;
   }
+  ANNEE = l[0].annee || '';
+  l.forEach(c => { CL[c.id] = { nom: c.nom + (c.option ? ' - ' + c.option : ''), type: c.type }; });
   s.innerHTML = '<option value="">Choisir la classe…</option>' + l.map(c => {
     const nom = c.nom + (c.option ? ' — ' + c.option : '');
-    return `<option value="${esc(nom)}">${esc(nom)}${c.type ? ' (' + esc(c.type) + ')' : ''}</option>`;
+    return `<option value="${esc(c.id)}">${esc(nom)}${c.type ? ' (' + esc(c.type) + ')' : ''}</option>`;
   }).join('');
   s.style.display = 'block'; t.style.display = 'none';
-  info.textContent = l.length + ' classe' + (l.length > 1 ? 's' : '') + ' disponible' + (l.length > 1 ? 's' : '') + (l[0].annee ? ' — année ' + l[0].annee : '');
+  info.textContent = l.length + ' classe' + (l.length > 1 ? 's' : '') + ' disponible' + (l.length > 1 ? 's' : '') + (ANNEE ? ' — année ' + ANNEE : '');
 }
 $('etb').addEventListener('change', chargerClasses);
+$('cvs').addEventListener('change', () => majDocs());
 
+/* --- Documents à fournir selon la classe choisie --- */
+async function majDocs() {
+  REQ = []; FICHIERS = {}; ENV = null; $('docs').innerHTML = '';
+  const id = $('cvs').style.display !== 'none' ? $('cvs').value : '';
+  if (!id) return;
+  $('docs').innerHTML = '<p class="info">⏳ Recherche des documents à fournir…</p>';
+  const { data, error } = await sb.rpc('kalasa_documents_requis', { p_classe: id });
+  if (id !== $('cvs').value) return;
+  if (error) { $('docs').innerHTML = '<p class="err">Liste des documents illisible : ' + esc(error.message) + '</p>'; return; }
+  REQ = Array.isArray(data) ? data : [];
+  if (!REQ.length) { $('docs').innerHTML = '<p class="info">✅ Aucun document obligatoire pour cette classe.</p>'; return; }
+  $('docs').innerHTML = '<p class="etape">Documents obligatoires</p>' + REQ.map((d, i) =>
+    `<div class="doc"><div class="dl">${i + 1}. ${esc(d.label)} *</div>` +
+    `<label class="up">📎 Télécharger<input type="file" accept="application/pdf,image/*" data-code="${esc(d.code)}"></label>` +
+    `<span class="nm" id="n-${esc(d.code)}">Aucun fichier (PDF ou photo, 5 Mo max)</span></div>`).join('');
+}
+
+/* Image → JPEG réduit (envoi plus rapide) ; PDF gardé tel quel */
+function chargerImage(file) {
+  return new Promise((ok, ko) => {
+    const u = URL.createObjectURL(file), i = new Image();
+    i.onload = () => { URL.revokeObjectURL(u); ok(i); };
+    i.onerror = () => { URL.revokeObjectURL(u); ko(new Error('Image illisible. Utilisez un fichier PDF, JPG ou PNG.')); };
+    i.src = u;
+  });
+}
+async function preparer(file) {
+  const t = (file.type || '').toLowerCase(), ext = (file.name.split('.').pop() || '').toLowerCase();
+  if (t === 'application/pdf' || ext === 'pdf') {
+    if (file.size > MAX) throw new Error('Fichier trop lourd (5 Mo maximum).');
+    return { blob: file, type: 'application/pdf', nom: file.name };
+  }
+  if (!t.startsWith('image/')) throw new Error('Format non accepté : PDF, JPG ou PNG.');
+  const img = await chargerImage(file);
+  const w = img.naturalWidth, h = img.naturalHeight, k = Math.min(1, 1600 / Math.max(w, h));
+  const cv = document.createElement('canvas');
+  cv.width = Math.round(w * k); cv.height = Math.round(h * k);
+  const g = cv.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, cv.width, cv.height); g.drawImage(img, 0, 0, cv.width, cv.height);
+  const blob = await new Promise(r => cv.toBlob(r, 'image/jpeg', 0.82));
+  if (!blob) throw new Error('Image illisible. Utilisez un fichier PDF, JPG ou PNG.');
+  if (blob.size > MAX) throw new Error('Image trop lourde (5 Mo maximum).');
+  return { blob, type: 'image/jpeg', nom: file.name.replace(/\.\w+$/, '') + '.jpg' };
+}
+$('docs').addEventListener('change', async e => {
+  const inp = e.target.closest('input[type=file]'); if (!inp) return;
+  const code = inp.dataset.code, nm = $('n-' + code), f = inp.files[0];
+  ENV = null; delete FICHIERS[code]; nm.className = 'nm';
+  if (!f) { nm.textContent = 'Aucun fichier (PDF ou photo, 5 Mo max)'; return; }
+  nm.textContent = '⏳ Préparation…';
+  try {
+    const r = await preparer(f);
+    FICHIERS[code] = r;
+    nm.textContent = '✅ ' + r.nom + ' (' + Math.max(1, Math.round(r.blob.size / 1024)) + ' Ko)';
+  } catch (x) { nm.textContent = '❌ ' + x.message; nm.className = 'nm bad'; inp.value = ''; }
+});
+
+/* --- Envoi de la demande --- */
 $('bs2').addEventListener('click', async () => {
-  const err = $('eb'), ok = $('okb'), btn = $('bs2'); err.textContent = ''; ok.textContent = '';
-  const listeAffichee = $('cvs').style.display !== 'none';
+  const err = $('eb'), btn = $('bs2'), info = $('infoEnv'); err.textContent = ''; info.textContent = '';
+  const liste = $('cvs').style.display !== 'none';
+  const classeId = liste ? $('cvs').value : '';
   const d = {
     action: 'demander', nom: $('bn').value.trim(), postnom: $('bp').value.trim(), prenom: $('bpr').value.trim(),
     sexe: $('bs').value, naissance: $('bd').value, etablissement_id: $('etb').value,
-    classe_souhaitee: (listeAffichee ? $('cvs').value : $('cv').value).trim(),
+    classe_souhaitee: liste ? (CL[classeId] ? CL[classeId].nom : '') : $('cv').value.trim(),
     ecole_provenance: $('be').value.trim(), telephone: $('bt').value.trim()
   };
+  if (classeId) d.classe_id = classeId;
   if (!d.nom || !d.prenom || !d.sexe || !d.naissance || !d.etablissement_id) { err.textContent = 'Remplissez les champs obligatoires (*).'; return; }
-  if (listeAffichee && !d.classe_souhaitee) { err.textContent = 'Choisissez la classe souhaitée.'; return; }
+  if (liste && !classeId) { err.textContent = 'Choisissez la classe souhaitée.'; return; }
+  const manque = REQ.filter(x => !FICHIERS[x.code]);
+  if (manque.length) { err.textContent = 'Ajoutez tous les documents obligatoires (' + manque.length + ' manquant' + (manque.length > 1 ? 's' : '') + ').'; return; }
+
   btn.disabled = true;
-  const r = await appeler(d);
-  btn.disabled = false;
-  if (!r.ok) { err.textContent = r.message; return; }
-  $('fb').reset();
+  try {
+    /* 1. Envoi des documents (une seule fois, même si on réessaie) */
+    if (REQ.length) {
+      if (!ENV || ENV.classeId !== classeId) {
+        info.textContent = '⏳ Préparation de l\'envoi…';
+        const p = await appeler({ action: 'preparer_documents', etablissement_id: d.etablissement_id, classe_id: classeId });
+        if (!p.ok) throw new Error(p.message);
+        const docs = p.documents || [];
+        for (let i = 0; i < docs.length; i++) {
+          const x = docs[i], f = FICHIERS[x.code];
+          if (!f) throw new Error('Document manquant : ' + x.label);
+          info.textContent = '⏳ Envoi du document ' + (i + 1) + '/' + docs.length + '…';
+          const { error } = await sb.storage.from(BUCKET).uploadToSignedUrl(x.path, x.token, f.blob, { contentType: f.type });
+          if (error) throw new Error('Envoi impossible pour « ' + x.label + ' » : ' + (error.message || error));
+        }
+        ENV = { classeId, dossier: p.dossier };
+      }
+      d.dossier = ENV.dossier;
+    }
+    /* 2. Enregistrement de la demande */
+    info.textContent = '⏳ Enregistrement de la demande…';
+    const r = await appeler(d);
+    if (!r.ok) throw new Error(r.message);
+
+    const sel = $('etb');
+    SNAP = {
+      reference: r.reference || '', date: new Date(),
+      etabNom: sel.options[sel.selectedIndex] ? sel.options[sel.selectedIndex].textContent : '',
+      annee: ANNEE, classe: r.classe || d.classe_souhaitee || '',
+      nom: d.nom, postnom: d.postnom, prenom: d.prenom, sexe: d.sexe, naissance: d.naissance,
+      ecole: d.ecole_provenance, tel: d.telephone, documents: r.documents || REQ.map(x => x.label)
+    };
+    $('ref').textContent = SNAP.reference || '—';
+    $('okb').textContent = '✅ Demande envoyée. Téléchargez votre fiche provisoire, puis présentez-vous au secrétariat : après validation, vous recevrez votre matricule et pourrez activer votre compte.';
+    $('epdf').textContent = '';
+    $('saisie').style.display = 'none'; $('apres').style.display = 'block';
+  } catch (x) { err.textContent = x.message; }
+  info.textContent = ''; btn.disabled = false;
+});
+
+$('nouv').addEventListener('click', () => {
+  $('fb').reset(); SNAP = null;
+  $('apres').style.display = 'none'; $('saisie').style.display = 'block';
   chargerClasses();
-  ok.textContent = '✅ Demande envoyée. Présentez-vous au secrétariat : après validation, vous recevrez votre matricule et pourrez activer votre compte.';
+});
+
+/* --- Fiche d'inscription provisoire (PDF) --- */
+async function chargerJsPDF() {
+  if (window.jspdf) return window.jspdf.jsPDF;
+  await new Promise((ok, ko) => {
+    const s = document.createElement('script');
+    s.src = 'https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js';
+    s.onload = ok; s.onerror = () => ko(new Error('Connexion Internet requise pour créer le PDF.'));
+    document.head.appendChild(s);
+  });
+  return window.jspdf.jsPDF;
+}
+const p = s => String(s ?? '').replace(/[—–]/g, '-').replace(/[’‘]/g, "'").replace(/[«»“”]/g, '"');
+const jma = s => { const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(s || '')); return m ? m[3] + '/' + m[2] + '/' + m[1] : String(s || ''); };
+
+async function fichePDF(S) {
+  const JsPDF = await chargerJsPDF();
+  const doc = new JsPDF({ unit: 'mm', format: 'a4' });
+  const W = 210, M = 18;
+  let y = 16;
+  const t = (s, x, yy, o) => doc.text(p(s), x, yy, o);
+
+  doc.setFont('helvetica', 'bold'); doc.setFontSize(10);
+  t('RÉPUBLIQUE DÉMOCRATIQUE DU CONGO', W / 2, y, { align: 'center' }); y += 5;
+  t("MINISTÈRE DE L'ÉDUCATION NATIONALE ET NOUVELLE CITOYENNETÉ", W / 2, y, { align: 'center' }); y += 10;
+  doc.setFontSize(13); t((S.etabNom || '').toUpperCase(), W / 2, y, { align: 'center' }); y += 9;
+  doc.setFontSize(16); t("FICHE D'INSCRIPTION PROVISOIRE", W / 2, y, { align: 'center' }); y += 6;
+  doc.setFont('helvetica', 'normal'); doc.setFontSize(10);
+  if (S.annee) { t('Année scolaire ' + S.annee, W / 2, y, { align: 'center' }); y += 4; }
+  y += 6;
+
+  const lignes = [
+    ['N° de dossier', S.reference || '-'],
+    ['Date de la demande', S.date.toLocaleDateString('fr-FR')],
+    ['Nom', S.nom], ['Postnom', S.postnom || '-'], ['Prénom', S.prenom],
+    ['Sexe', S.sexe === 'F' ? 'Féminin' : 'Masculin'],
+    ['Date de naissance', jma(S.naissance)],
+    ['Classe souhaitée', S.classe || '-'],
+    ['École de provenance', S.ecole || '-'],
+    ["Téléphone d'un parent", S.tel || '-']
+  ];
+  const xv = M + 58, lv = W - M - xv - 2;
+  doc.setDrawColor(150);
+  lignes.forEach(([k, v]) => {
+    const l = doc.splitTextToSize(p(v), lv), h = Math.max(9, 5 + l.length * 5);
+    doc.rect(M, y, W - 2 * M, h);
+    doc.line(xv - 2, y, xv - 2, y + h);
+    doc.setFont('helvetica', 'bold'); t(k, M + 2, y + 6);
+    doc.setFont('helvetica', 'normal'); doc.text(l, xv, y + 6);
+    y += h;
+  });
+
+  y += 8;
+  doc.setFont('helvetica', 'bold'); doc.setFontSize(11); t('Documents joints à la demande', M, y); y += 6;
+  doc.setFont('helvetica', 'normal'); doc.setFontSize(10);
+  if (S.documents.length) {
+    S.documents.forEach(x => { const l = doc.splitTextToSize('- ' + p(x), W - 2 * M); doc.text(l, M, y); y += 5 * l.length; });
+  } else { t('Aucun document obligatoire pour cette classe.', M, y); y += 5; }
+
+  y += 8;
+  const note = doc.splitTextToSize(p("Cette fiche est provisoire. L'inscription n'est définitive qu'après validation par le secrétariat. " +
+    "Présentez-vous au secrétariat avec cette fiche et les originaux des documents."), W - 2 * M);
+  doc.setFont('helvetica', 'italic'); doc.text(note, M, y); y += 5 * note.length + 14;
+
+  doc.setFont('helvetica', 'normal');
+  t('Le demandeur', M, y); t('Le secrétariat (cachet et signature)', W - M, y, { align: 'right' });
+  doc.line(M, y + 22, M + 55, y + 22); doc.line(W - M - 70, y + 22, W - M, y + 22);
+
+  doc.save('Fiche-provisoire-' + (S.reference || 'demande') + '.pdf');
+}
+$('pdf').addEventListener('click', async () => {
+  const e = $('epdf'), b = $('pdf'); e.textContent = '';
+  if (!SNAP) { e.textContent = 'Aucune demande à imprimer.'; return; }
+  b.disabled = true;
+  try { await fichePDF(SNAP); } catch (x) { e.textContent = x.message || 'Création du PDF impossible.'; }
+  b.disabled = false;
 });
 </script>
 </body></html>
