@@ -2,10 +2,10 @@ import { sb, exigerSession, contexte, garder, deconnexion } from './kalasa-db.js
 
 /* ===== Pages du menu ===== */
 const PAGES = [['index', '🏠 Accueil'], ['etablissement', '🏫 Établ.'], ['annee', '📅 Années'], ['classe', '👥 Classes/Promotion'], ['eleve', '🧒 Élèves'],
-  ['parent', '👨‍👩‍👧 Parents'], ['personnel', '🧑‍🏫 Personnel'], ['presence', '✅ Présences'], ['note', '📝 Notes'],
-  ['horaire', '🕐 Horaire'], ['finance', '💰 Frais'], ['message', '💬 Messages'],
-  ['secretariat', '🗂 Secrétariat'], ['dashboard-general', '📊 Général'], ['utilisateurs', '🔐 Utilisateurs'],
-  ['droits', '🔑 Droits'], ['audit', '📋 Audit']];
+['parent', '👨‍👩‍👧 Parents'], ['personnel', '🧑‍🏫 Personnel'], ['presence', '✅ Présences'], ['note', '📝 Notes'],
+['horaire', '🕐 Horaire'], ['finance', '💰 Frais'], ['message', '💬 Messages'],
+['secretariat', '🗂 Secrétariat'], ['dashboard-general', '📊 Général'], ['utilisateurs', '🔐 Utilisateurs'],
+['droits', '🔑 Droits'], ['audit', '📋 Audit']];
 
 /* Droits par défaut du menu (à remplacer par la page « Droits » une fois migrée) */
 const ACCES = {
@@ -18,10 +18,16 @@ const ACCES = {
   surveillant: ['presence']
 };
 
+/* Pages réservées au super administrateur */
+const SUPER_SEUL = ['droits'];
+
 const C = await exigerSession();
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const cur = location.pathname.split('/').pop().replace('.html', '') || 'index';
-const permis = f => ACCES[C.role] === '*' || (ACCES[C.role] || []).includes(f);
+const permis = f => {
+  if (SUPER_SEUL.includes(f) && C.est_super !== true) return false;
+  return ACCES[C.role] === '*' || (ACCES[C.role] || []).includes(f);
+};
 
 /* ===== Styles ===== */
 const st = document.createElement('style');
@@ -112,7 +118,6 @@ function dialogueMdp() {
 /* ===== Contexte : établissement + année scolaire (partagés par toutes les pages) ===== */
 const KEY = 'kalasa_ctx';
 const lireK = () => { try { return JSON.parse(localStorage.getItem(KEY)) || {}; } catch { return {}; } };
-
 let ANNEES = [];
 try {
   const r = await sb.from('annees_scolaires').select('id, lib, debut, active').order('debut', { ascending: false });
@@ -120,7 +125,7 @@ try {
 } catch (_) {}
 const ACTIVE = ANNEES.find(a => a.active);
 let K = lireK();
-if (ACTIVE && K.active !== ACTIVE.id) {          // une autre année vient d'être activée : on la suit
+if (ACTIVE && K.active !== ACTIVE.id) { // une autre année vient d'être activée : on la suit
   K = { annee: ACTIVE.id, active: ACTIVE.id };
   localStorage.setItem(KEY, JSON.stringify(K));
 }
@@ -133,7 +138,6 @@ function aligner(id, v) {
   if (s.value !== v) { s.value = v; s.dispatchEvent(new Event('change', { bubbles: true })); }
   return true;
 }
-
 function choisirEtab(id) {
   const c = contexte() || {};
   if (!id || c.etabId === id) return;
@@ -158,10 +162,10 @@ if (h) {
   const bar = document.createElement('div'); bar.id = 'kbar';
   bar.innerHTML =
     '<label title="Établissement">🏫<select id="kb-e">' +
-      (E.length ? E.map(x => `<option value="${esc(x.id)}">${esc(x.nom || x.code)}</option>`).join('') : '<option value="">Aucun établissement</option>') +
+    (E.length ? E.map(x => `<option value="${esc(x.id)}">${esc(x.nom || x.code)}</option>`).join('') : '<option value="">Aucun établissement</option>') +
     '</select></label>' +
     '<label title="Année scolaire">📅<select id="kb-a">' +
-      (ANNEES.length ? ANNEES.map(x => `<option value="${esc(x.id)}">${esc(x.lib)}</option>`).join('') : '<option value="">Aucune année</option>') +
+    (ANNEES.length ? ANNEES.map(x => `<option value="${esc(x.id)}">${esc(x.lib)}</option>`).join('') : '<option value="">Aucune année</option>') +
     '</select></label>';
   h.after(bar);
   bar.style.top = h.offsetHeight + 'px';
