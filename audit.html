@@ -15,41 +15,40 @@
 <header>🎓 KALASA</header>
 <nav id="nav"></nav>
 <main>
-  <div class="warn" id="warn"></div>
-  <div class="card">
-    <label>Recherche</label><input id="q" type="search" placeholder="🔍 Nom, action, cible…">
-    <label>Type d'action</label>
-    <select id="f"><option value="">Toutes</option>
-      <option value="note">Notes</option><option value="bulletin">Bulletins</option>
-      <option value="matiere">Matières</option><option value="periode">Périodes</option>
-      <option value="paiement">Paiements</option><option value="frais">Frais</option>
-      <option value="depense">Dépenses</option><option value="salaire">Salaires</option>
-      <option value="eleve">Élèves</option><option value="classe">Classes</option>
-      <option value="annee">Années</option><option value="etablissement">Établissements</option>
-      <option value="personnel">Personnel</option><option value="parent">Parents</option>
-      <option value="compte">Comptes</option><option value="droits">Droits</option>
-      <option value="connexion">Connexions</option></select>
-    <label>Établissement</label><select id="fe"></select>
-    <div class="g">
-      <div><label>Du</label><input type="date" id="d1"></div>
-      <div><label>Au</label><input type="date" id="d2"></div>
-    </div>
-    <div class="acts"><button class="sec" id="bexp">⬇ Exporter (CSV)</button></div>
-  </div>
-  <div id="liste"></div>
-  <div class="acts"><button class="sec" id="plus" style="display:none">Charger plus</button></div>
+<div class="warn" id="warn"></div>
+<div class="card">
+<label>Recherche</label><input id="q" type="search" placeholder="🔍 Nom, action, cible…">
+<label>Type d'action</label>
+<select id="f"><option value="">Toutes</option>
+<option value="note">Notes</option><option value="bulletin">Bulletins</option>
+<option value="matiere">Matières</option><option value="periode">Périodes</option>
+<option value="paiement">Paiements</option><option value="frais">Frais</option>
+<option value="depense">Dépenses</option><option value="salaire">Salaires</option>
+<option value="eleve">Élèves</option><option value="classe">Classes</option>
+<option value="annee">Années</option><option value="etablissement">Établissements</option>
+<option value="personnel">Personnel</option><option value="parent">Parents</option>
+<option value="compte">Comptes</option><option value="droits">Droits</option>
+<option value="connexion">Connexions</option></select>
+<label>Établissement</label><select id="fe"></select>
+<div class="g">
+<div><label>Du</label><input type="date" id="d1"></div>
+<div><label>Au</label><input type="date" id="d2"></div>
+</div>
+<div class="acts"><button class="sec" id="bexp">⬇ Exporter (CSV)</button></div>
+</div>
+<div id="liste"></div>
+<div class="acts"><button class="sec" id="plus" style="display:none">Charger plus</button></div>
 </main>
-
 <script type="module">
 import { sb, exigerSession } from './kalasa-db.js';
-
-await exigerSession(['admin']);
+/* Super administrateur : tout le journal. Administrateur : seulement ses établissements (filtré aussi côté base). */
+const C = await exigerSession(['admin']);
+const EST_SUPER = C.est_super === true;
 const $ = i => document.getElementById(i);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const erreur = t => { const w = $('warn'); w.innerHTML = t; w.style.display = t ? 'block' : 'none'; };
 const CLS = { creation: 'c', modification: 'm', suppression: 's', connexion: 'l', paiement: 'm', note: 'm', droits: 'l', activation: 'c', verrouillage: 'l', deverrouillage: 'l', export_pdf: 'l' };
 const PAGE = 50;
-
 let ETABS = [], L = [], fini = false, tok = 0;
 const nE = id => (ETABS.find(x => x.id === id) || {}).nom || '';
 const court = v => { const s = (v !== null && typeof v === 'object') ? JSON.stringify(v) : String(v ?? '∅'); return s.length > 60 ? s.slice(0, 57) + '…' : s; };
@@ -71,7 +70,9 @@ function resume(d) {
 function requete() {
   let r = sb.from('journal_audit').select('*').order('date_action', { ascending: false }).order('id', { ascending: false });
   const f = $('f').value; if (f) r = r.ilike('action', f + '.%');
-  const e = $('fe').value; if (e) r = r.eq('etablissement_id', e);
+  const e = $('fe').value;
+  if (e === '__global') r = r.is('etablissement_id', null);
+  else if (e) r = r.eq('etablissement_id', e);
   if ($('d1').value) r = r.gte('date_action', new Date($('d1').value + 'T00:00:00').toISOString());
   if ($('d2').value) r = r.lte('date_action', new Date($('d2').value + 'T23:59:59.999').toISOString());
   const t = $('q').value.trim().replace(/[,()*%"\\]/g, ' ').trim();
@@ -95,8 +96,8 @@ function rendu() {
   $('liste').innerHTML = L.length ? L.map(e => {
     const cls = CLS[String(e.action).split('.')[1]] || CLS[String(e.action).split('.')[0]] || '';
     return `<div class="card it"><span class="act ${cls}">${esc(e.action)}</span><b>${esc(e.cible)}</b>
-      <small>${new Date(e.date_action).toLocaleString('fr-FR')} · ${esc(e.utilisateur_nom || 'Système')}${e.etablissement_id ? ' · 🏫 ' + esc(nE(e.etablissement_id)) : ''}</small>
-      <div class="det">${esc(resume(e.details))}</div></div>`;
+<small>${new Date(e.date_action).toLocaleString('fr-FR')} · ${esc(e.utilisateur_nom || 'Système')}${e.etablissement_id ? ' · 🏫 ' + esc(nE(e.etablissement_id)) : ''}</small>
+<div class="det">${esc(resume(e.details))}</div></div>`;
   }).join('') : '<p style="text-align:center;opacity:.6">Aucune entrée</p>';
   $('plus').style.display = fini || !L.length ? 'none' : 'block';
 }
@@ -126,9 +127,11 @@ $('q').addEventListener('input', () => { clearTimeout(minuterie); minuterie = se
 $('plus').addEventListener('click', () => charger(false));
 $('bexp').addEventListener('click', exporter);
 
-const re = await sb.from('etablissements').select('id, nom').order('nom');
-ETABS = re.data || [];
-$('fe').innerHTML = '<option value="">Tous les établissements</option>' + ETABS.map(e => `<option value="${esc(e.id)}">${esc(e.nom)}</option>`).join('');
+/* Établissements du compte (tous pour le super administrateur) */
+ETABS = (C.etablissements || []).map(e => ({ id: e.id, nom: e.nom || e.code }));
+$('fe').innerHTML = '<option value="">' + (EST_SUPER ? 'Tous les établissements' : 'Tous mes établissements') + '</option>' +
+  (EST_SUPER ? '<option value="__global">Sans établissement (actions globales)</option>' : '') +
+  ETABS.map(e => `<option value="${esc(e.id)}">${esc(e.nom)}</option>`).join('');
 await charger(true);
 </script>
 <script type="module" src="kalasa-ui.js"></script>
