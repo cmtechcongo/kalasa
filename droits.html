@@ -18,34 +18,32 @@ main table.tbl th,main table.tbl td{border:1px solid #8884!important;padding:6px
 <header>🎓 KALASA</header>
 <nav id="nav"></nav>
 <main>
-  <div class="warn" id="warn"></div>
-  <div class="card">
-    <h2>🔐 Matrice des droits</h2>
-    <p class="note">Cochez les modules accessibles à chaque rôle. L'administrateur a toujours accès à tout. Les modifications s'appliquent à la prochaine page ouverte par chaque utilisateur.</p>
-    <div class="wrap"><table class="tbl" id="t"></table></div>
-    <div class="acts">
-      <button id="bs" onclick="sauver()">💾 Enregistrer</button>
-      <button class="sec" onclick="defaut()">↺ Par défaut</button>
-    </div>
-    <p id="msg" style="min-height:1.2em;font-size:.85rem;margin-top:8px"></p>
-  </div>
+<div class="warn" id="warn"></div>
+<div class="card">
+<h2>🔐 Matrice des droits</h2>
+<p class="note">Cochez les modules accessibles à chaque rôle. Les administrateurs ont toujours accès à tout (limités à leurs établissements). Les modifications s'appliquent à la prochaine page ouverte par chaque utilisateur.</p>
+<div class="wrap"><table class="tbl" id="t"></table></div>
+<div class="acts">
+<button id="bs" onclick="sauver()">💾 Enregistrer</button>
+<button class="sec" onclick="defaut()">↺ Par défaut</button>
+</div>
+<p id="msg" style="min-height:1.2em;font-size:.85rem;margin-top:8px"></p>
+</div>
 </main>
-
 <script type="module">
 import { sb, exigerSession } from './kalasa-db.js';
-
-const C = await exigerSession(['admin']);   // page réservée à l'administrateur
+const C = await exigerSession(['admin']);
 if (!C) throw new Error('Session requise');
-
+/* Page réservée au super administrateur */
+if (C.est_super !== true) { location.replace('index.html'); await new Promise(() => {}); }
 const $ = i => document.getElementById(i);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const mess = x => (x && x.message) || String(x);
 const erreur = t => { const w = $('warn'); w.innerHTML = t; w.style.display = t ? 'block' : 'none'; };
-
 const MODS = ['index', 'demarrage', 'etablissement', 'annee', 'classe', 'eleve', 'parent', 'personnel',
   'presence', 'note', 'horaire', 'finance', 'message', 'secretariat', 'dashboard-general',
   'utilisateurs', 'droits', 'audit', 'espace-eleve'];
-const ROLES_EDIT = ['directeur', 'secretaire', 'enseignant', 'caissier', 'eleve'];   // admin : tout, non modifiable
+const ROLES_EDIT = ['directeur', 'secretaire', 'enseignant', 'caissier', 'eleve']; // administrateurs : tout, non modifiable
 const ROLES = { admin: 'Administrateur', directeur: 'Directeur', secretaire: 'Secrétaire', enseignant: 'Enseignant', caissier: 'Caissier', eleve: 'Élève' };
 const LIB = { index: 'Accueil', demarrage: 'Démarrage', etablissement: 'Établissements', annee: 'Années',
   classe: 'Classes', eleve: 'Élèves', parent: 'Parents', personnel: 'Personnel', presence: 'Présences',
@@ -61,7 +59,6 @@ const DEFAUT = {
   caissier: ['index', 'demarrage', 'finance', 'message'],
   eleve: ['espace-eleve']
 };
-
 let ETAT = {};
 
 async function charger() {
@@ -112,7 +109,6 @@ async function defaut() {
 }
 
 Object.assign(window, { sauver, defaut });
-
 try { await charger(); rendu(); }
 catch (x) { erreur('Lecture impossible : ' + esc(mess(x)) + ' (vérifiez que le SQL des droits a bien été exécuté)'); }
 </script>
