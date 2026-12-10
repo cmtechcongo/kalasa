@@ -12,6 +12,14 @@
 .err{color:#dc2626;font-size:.88rem;min-height:1.2em;margin:8px 0 0;word-break:break-word}
 .ok{background:#16a34a;color:#fff;padding:12px;border-radius:8px;margin-top:10px;display:none;word-break:break-word}
 .pw{display:flex;gap:8px}.pw input{flex:1}.pw button{white-space:nowrap}
+.filtres{position:sticky;top:0;z-index:5}
+.filtres .g2{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.filtres .g2 select{min-width:0}
+.rech{position:relative}
+.rech input{padding-right:44px}
+.rech button{position:absolute;right:4px;top:50%;transform:translateY(-50%);min-height:36px;min-width:36px;padding:0;background:transparent;color:inherit;font-size:1.1rem}
+.cpt{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-top:8px;font-size:.85rem;opacity:.85}
+.cpt button{min-height:36px;padding:4px 12px;font-size:.85rem}
 </style></head><body>
 <header>🎓 KALASA</header>
 <nav id="nav"><a href="index.html">← Accueil</a></nav>
@@ -34,6 +42,18 @@
 <div class="ok" id="ok"></div>
 </form>
 <p class="err" id="err2" role="alert"></p>
+<div class="card filtres">
+<div class="rech"><input type="search" id="q" placeholder="🔍 Nom, matricule ou identifiant…" autocomplete="off" autocapitalize="none" spellcheck="false" aria-label="Rechercher un compte"><button type="button" id="qx" title="Effacer la recherche" aria-label="Effacer la recherche" style="display:none">✕</button></div>
+<div class="g2" style="margin-top:8px">
+<div><label>Établissement</label><select id="fe"></select></div>
+<div><label>Rôle</label><select id="fr"></select></div>
+</div>
+<div class="g2">
+<div><label>Statut</label><select id="fs"><option value="">Tous</option><option value="actif">Actifs</option><option value="off">Désactivés</option></select></div>
+<div><label>Trier par</label><select id="ft"><option value="nom">Nom (A → Z)</option><option value="role">Rôle</option><option value="recent">Pertinence / nom</option></select></div>
+</div>
+<div class="cpt"><span id="cpt"></span><button type="button" class="sec" id="frz" style="display:none">↺ Réinitialiser</button></div>
+</div>
 <div id="liste"></div>
 </main>
 <script type="module">
@@ -172,11 +192,79 @@ async function charger() {
   if (rs.error) $('err2').textContent = 'Lecture des classes des surveillants impossible : ' + rs.error.message;
   else if (rpa.error) $('err2').textContent = 'Lecture des parents impossible : ' + rpa.error.message;
   else if (ri.error) $('err2').textContent = 'Lecture des élèves inscrits impossible : ' + ri.error.message;
-  maj(); rendu();
+  remplirFiltres(); maj(); rendu();
 }
 
+/* ===== Recherche et filtres ===== */
+const nz = t => String(t ?? '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/œ/g, 'oe').replace(/æ/g, 'ae');
+const compact = t => nz(t).replace(/[^a-z0-9]/g, '');
+const mots = t => nz(t).replace(/^@/, '').split(/[\s,;]+/).map(x => x.replace(/^@/, '')).filter(Boolean);
+
+/* Score de pertinence d'un compte pour la recherche ; 0 = ne correspond pas. Tous les mots doivent correspondre, dans n'importe quel ordre. */
+function scoreRecherche(u, tokens) {
+  const nom = nz(u.nom_complet), id = nz(u.identifiant), mat = nz(u.matricule);
+  const nomMots = nom.split(/[^a-z0-9]+/).filter(Boolean);
+  const idC = compact(u.identifiant), matC = compact(u.matricule), nomC = compact(u.nom_complet);
+  let total = 0;
+  for (const t of tokens) {
+    const tc = compact(t);
+    let sc = 0;
+    if (id === t || mat === t || (tc && (idC === tc || matC === tc))) sc = 10;               // identifiant ou matricule exact
+    else if (id.startsWith(t) || mat.startsWith(t) || (tc && (idC.startsWith(tc) || matC.startsWith(tc)))) sc = 6; // début d'identifiant / matricule
+    else if (nomMots.some(w => w === t)) sc = 5;                                              // mot entier du nom
+    else if (nomMots.some(w => w.startsWith(t))) sc = 4;                                      // début d'un mot du nom
+    else if (nom.includes(t) || id.includes(t) || mat.includes(t)) sc = 2;                    // contient
+    else if (tc.length >= 2 && (idC.includes(tc) || matC.includes(tc) || nomC.includes(tc))) sc = 1; // ex : « per0001 » pour « PER-0001 »
+    if (!sc) return 0;
+    total += sc;
+  }
+  return total;
+}
+
+function filtrerComptes() {
+  const tokens = mots($('q').value);
+  const e = $('fe').value, r = $('fr').value, st = $('fs').value, tri = $('ft').value;
+  let L = PROFILS.map(u => ({ u, sc: tokens.length ? scoreRecherche(u, tokens) : 1 }));
+  if (tokens.length) L = L.filter(x => x.sc > 0);
+  if (r) L = L.filter(x => x.u.role === r);
+  if (st) L = L.filter(x => (st === 'off') === (x.u.actif === false));
+  if (e === '__aucun') L = L.filter(x => x.u.role !== 'super_admin' && !(UE[x.u.id] || []).length);
+  else if (e) L = L.filter(x => (UE[x.u.id] || []).includes(e));
+  const parNom = (a, b) => String(a.u.nom_complet || '').localeCompare(String(b.u.nom_complet || ''), 'fr', { sensitivity: 'base' });
+  const ordreRole = Object.keys(ROLES);
+  L.sort((a, b) => {
+    if (tri === 'role') return (ordreRole.indexOf(a.u.role) - ordreRole.indexOf(b.u.role)) || parNom(a, b);
+    if (tri === 'recent' && tokens.length) return (b.sc - a.sc) || parNom(a, b);
+    return parNom(a, b);
+  });
+  /* Avec une recherche, la pertinence prime sauf si l'on a choisi explicitement un autre tri */
+  if (tokens.length && tri === 'nom') L.sort((a, b) => (b.sc - a.sc) || parNom(a, b));
+  return L.map(x => x.u);
+}
+
+function remplirFiltres() {
+  const fe = $('fe'), fr = $('fr'), ve = fe.value, vr = fr.value;
+  fe.innerHTML = '<option value="">' + (EST_SUPER ? 'Tous les établissements' : 'Tous mes établissements') + '</option>' +
+    ETABS.map(e => `<option value="${esc(e.id)}">${esc(e.nom || e.code)}</option>`).join('') +
+    '<option value="__aucun">⚠ Sans établissement</option>';
+  const presents = [...new Set(PROFILS.map(u => u.role))];
+  fr.innerHTML = '<option value="">Tous les rôles</option>' +
+    Object.keys(ROLES).filter(k => presents.includes(k))
+      .map(k => `<option value="${k}">${esc(ROLES[k])} (${PROFILS.filter(u => u.role === k).length})</option>`).join('');
+  if ([...fe.options].some(o => o.value === ve)) fe.value = ve;
+  if ([...fr.options].some(o => o.value === vr)) fr.value = vr;
+}
+
+function filtresActifs() { return !!($('q').value.trim() || $('fe').value || $('fr').value || $('fs').value); }
+
 function rendu() {
-  $('liste').innerHTML = PROFILS.length ? PROFILS.map(u => {
+  const AFF = filtrerComptes();
+  const actifs = filtresActifs();
+  $('qx').style.display = $('q').value ? 'block' : 'none';
+  $('frz').style.display = actifs ? 'inline-block' : 'none';
+  $('cpt').textContent = PROFILS.length
+    ? (actifs ? AFF.length + ' compte(s) sur ' + PROFILS.length : PROFILS.length + ' compte(s)') : '';
+  $('liste').innerHTML = AFF.length ? AFF.map(u => {
     const moi = u.id === C.id, off = u.actif === false, ets = UE[u.id] || [];
     const ligne = u.role === 'super_admin' ? 'Tous les établissements'
       : ets.length ? ets.map(nomE).map(esc).join(', ')
@@ -208,7 +296,7 @@ ${moi ? '' : `<button class="sec" title="Activer / désactiver" data-a="actif" d
 <small>@${esc(u.identifiant)} · ${esc(ROLES[u.role] || u.role)}${u.matricule ? ' · 🔗 ' + esc(u.matricule) : ''}</small>
 <small>🏫 ${ligne}</small>${ligneClasses}</div>
 <div class="b">${boutons}</div></div>`;
-  }).join('') : '<p style="text-align:center;opacity:.6">Aucun compte</p>';
+  }).join('') : '<p style="text-align:center;opacity:.6">' + (PROFILS.length ? 'Aucun compte ne correspond à votre recherche.' : 'Aucun compte') + '</p>';
 }
 
 const prof = id => PROFILS.find(x => x.id === id);
@@ -391,6 +479,10 @@ $('nom').addEventListener('input', maj);
 $('oeil').addEventListener('click', () => { const i = $('mdp'); i.type = i.type === 'password' ? 'text' : 'password'; });
 $('gen').addEventListener('click', () => { $('mdp').value = genererMdp(); $('mdp').type = 'text'; });
 $('f').addEventListener('submit', creer);
+$('q').addEventListener('input', rendu);
+['fe', 'fr', 'fs', 'ft'].forEach(i => $(i).addEventListener('change', rendu));
+$('qx').addEventListener('click', () => { $('q').value = ''; rendu(); $('q').focus(); });
+$('frz').addEventListener('click', () => { $('q').value = ''; $('fe').value = ''; $('fr').value = ''; $('fs').value = ''; $('ft').value = 'nom'; rendu(); });
 $('liste').addEventListener('click', e => {
   const b = e.target.closest('button'); if (!b || !b.dataset.a) return;
   const id = b.dataset.id;
