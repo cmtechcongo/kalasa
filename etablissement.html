@@ -12,10 +12,12 @@
 .nv input{width:auto;min-height:0;accent-color:var(--m)}
 .nv label:has(input:checked){background:var(--m);color:#fff;border-color:var(--m)}
 .warn{color:#dc2626;font-size:.9rem;word-break:break-word;display:none;margin-bottom:10px}
-.off{border-left:4px solid #dc2626}
-.off b{opacity:.6}
-.badge{display:inline-block;background:#dc2626;color:#fff;font-size:.75rem;padding:2px 8px;border-radius:12px;margin-left:6px;vertical-align:middle}
-.el .b{display:flex;flex-direction:column;gap:6px}
+.lg{display:flex;gap:12px;align-items:center}
+.lgbox{width:96px;height:96px;flex:none;border:1px dashed #8886;border-radius:12px;display:flex;align-items:center;justify-content:center;overflow:hidden;background:#8881;font-size:2.2rem}
+.lgbox img{width:100%;height:100%;object-fit:contain;background:#fff}
+.lgact{display:flex;flex-direction:column;gap:6px;align-items:flex-start;min-width:0}
+.lgact small{opacity:.75;word-break:break-word}
+.logo-s{width:48px;height:48px;flex:none;object-fit:contain;border-radius:8px;border:1px solid #8884;background:#fff}
 </style></head>
 <body>
 <header>🎓 KALASA</header>
@@ -51,6 +53,15 @@
 <input id="tel" type="tel">
 <label>Chef d'établissement</label>
 <input id="dir">
+<label>Logo de l'établissement</label>
+<div class="lg">
+<div class="lgbox"><img id="lgimg" alt="Aperçu du logo" style="display:none"><span id="lgph">🏫</span></div>
+<div class="lgact">
+<input type="file" id="lgfile" accept="image/png,image/jpeg,image/webp" style="display:none">
+<button type="button" class="sec" id="lgbtn">📷 Choisir un logo</button>
+<button type="button" class="sec" id="lgdel" style="display:none">✕ Retirer le logo</button>
+<small id="lginfo"></small>
+</div></div>
 <div class="acts">
 <button id="bok">Enregistrer</button>
 <button type="button" class="sec" id="ann" style="display:none">Annuler</button>
@@ -61,8 +72,7 @@
 <script type="module">
 import { sb, exigerSession } from './kalasa-db.js';
 const C = await exigerSession(['admin', 'directeur']);
-/* Seul le super administrateur crée, supprime, active et désactive les établissements ;
-   l'administrateur et le directeur modifient les leurs (jamais le statut) */
+/* Seul le super administrateur crée et supprime des établissements ; l'administrateur et le directeur modifient les leurs */
 const SUPER = C.est_super === true;
 const $ = i => document.getElementById(i);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -78,6 +88,52 @@ const getNiv = () => [...document.querySelectorAll('#niveaux input:checked')].ma
 const setNiv = a => document.querySelectorAll('#niveaux input').forEach(i => i.checked = a.includes(i.value));
 let L = [], eid = null;
 const erreur = t => { const w = $('warn'); w.textContent = t; w.style.display = t ? 'block' : 'none'; };
+
+/* ===== Logo : image réduite (320 px max) et stockée dans la colonne « logo » (data URL) ===== */
+let logo = null;
+const LOGO_OK = /^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/;
+const logoValide = v => typeof v === 'string' && v.length < 600000 && LOGO_OK.test(v);
+function majApercu() {
+  const i = $('lgimg');
+  if (logo) { i.src = logo; i.style.display = 'block'; $('lgph').style.display = 'none'; }
+  else { i.removeAttribute('src'); i.style.display = 'none'; $('lgph').style.display = 'inline'; }
+  $('lgdel').style.display = logo ? 'inline-block' : 'none';
+  $('lgbtn').textContent = logo ? '📷 Changer le logo' : '📷 Choisir un logo';
+  $('lginfo').textContent = logo ? 'Taille enregistrée : ' + Math.max(1, Math.round(logo.length * 0.75 / 1024)) + ' Ko' : 'PNG, JPG ou WebP · facultatif';
+}
+const chargerImage = f => new Promise((ok, ko) => {
+  const u = URL.createObjectURL(f), im = new Image();
+  im.onload = () => { URL.revokeObjectURL(u); ok(im); };
+  im.onerror = () => { URL.revokeObjectURL(u); ko(new Error('Image illisible.')); };
+  im.src = u;
+});
+async function preparerLogo(f) {
+  if (!/^image\/(png|jpeg|webp)$/.test(f.type)) throw new Error('Format non pris en charge : utilisez PNG, JPG ou WebP.');
+  if (f.size > 8 * 1024 * 1024) throw new Error('Image trop lourde (8 Mo maximum).');
+  const im = await chargerImage(f);
+  const k = Math.min(1, 320 / Math.max(im.width, im.height));
+  const w = Math.max(1, Math.round(im.width * k)), h = Math.max(1, Math.round(im.height * k));
+  const c = document.createElement('canvas'); c.width = w; c.height = h;
+  const g = c.getContext('2d');
+  const plein = () => { g.fillStyle = '#fff'; g.fillRect(0, 0, w, h); };
+  let out;
+  if (f.type === 'image/jpeg') { plein(); g.drawImage(im, 0, 0, w, h); out = c.toDataURL('image/jpeg', 0.88); }
+  else {
+    g.drawImage(im, 0, 0, w, h); out = c.toDataURL('image/png');          // PNG / WebP : transparence conservée
+    if (out.length > 400000) { plein(); g.drawImage(im, 0, 0, w, h); out = c.toDataURL('image/jpeg', 0.85); }
+  }
+  if (!logoValide(out)) throw new Error('Logo trop lourd après réduction : choisissez une image plus simple.');
+  return out;
+}
+$('lgbtn').addEventListener('click', () => $('lgfile').click());
+$('lgfile').addEventListener('change', async () => {
+  const f = $('lgfile').files[0]; $('lgfile').value = '';
+  if (!f) return;
+  erreur('');
+  try { logo = await preparerLogo(f); majApercu(); }
+  catch (x) { erreur(x.message || String(x)); }
+});
+$('lgdel').addEventListener('click', () => { logo = null; majApercu(); });
 
 async function charger() {
   erreur('');
@@ -97,6 +153,7 @@ async function enregistrer(e) {
   const niveaux = getNiv();
   if (!niveaux.length) return alert('Choisissez au moins un niveau.');
   d.niveaux = niveaux;
+  d.logo = logoValide(logo) ? logo : null;
   ['code', 'numero_permanent', 'adresse', 'telephone', 'chef'].forEach(k => { if (!d[k]) d[k] = null; });
   if (L.some(x => x.numid === d.numid && x.id !== eid)) return alert('Ce N°ID existe déjà.');
   const b = $('bok'); b.disabled = true;
@@ -110,14 +167,16 @@ async function enregistrer(e) {
     }
     reinit(); await charger();
   } catch (x) {
-    erreur(x.code === '23505' ? 'Ce N°ID ou ce code existe déjà.' : 'Enregistrement impossible : ' + (x.message || x));
+    erreur(x.code === '23505' ? 'Ce N°ID ou ce code existe déjà.'
+      : /logo/i.test(x.message || '') ? 'La colonne « logo » est absente : exécutez d\'abord le SQL du logo (voir logo-sql.sql).'
+      : 'Enregistrement impossible : ' + (x.message || x));
   }
   b.disabled = false;
 }
 
 function reinit() {
   F.forEach(c => $(c).value = DEF[c] ?? '');
-  setNiv([]); eid = null;
+  setNiv([]); eid = null; logo = null; majApercu();
   $('t').textContent = 'Nouvel établissement';
   $('ann').style.display = 'none';
   $('f').style.display = SUPER ? 'block' : 'none';
@@ -127,27 +186,12 @@ function modifier(id) {
   const x = L.find(e => e.id === id); if (!x) return;
   F.forEach(c => $(c).value = x[COL[c]] ?? DEF[c] ?? '');
   setNiv(x.niveaux || []);
+  logo = logoValide(x.logo) ? x.logo : null; majApercu();
   eid = id;
   $('f').style.display = 'block';
   $('t').textContent = 'Modifier';
   $('ann').style.display = 'block';
   scrollTo({ top: 0, behavior: 'smooth' });
-}
-
-/* Activer / désactiver : super administrateur uniquement (aussi imposé par la base) */
-async function basculer(id) {
-  if (!SUPER) return alert("Seul le super administrateur peut activer ou désactiver un établissement.");
-  const x = L.find(e => e.id === id); if (!x) return;
-  const actif = x.statut !== false;
-  const msg = actif
-    ? `Désactiver « ${x.nom} » ?\n\nAucun compte de cet établissement ne pourra plus accéder à KALASA. Seul le super administrateur y aura accès.`
-    : `Réactiver « ${x.nom} » ?\n\nLes comptes de cet établissement retrouveront leur accès.`;
-  if (!confirm(msg)) return;
-  erreur('');
-  const { data, error } = await sb.from('etablissements').update({ statut: !actif }).eq('id', id).select('id');
-  if (error) return erreur('Changement impossible : ' + error.message);
-  if (!data || !data.length) return erreur('Changement refusé : droits insuffisants.');
-  await charger();
 }
 
 async function supprimer(id) {
@@ -167,24 +211,21 @@ async function supprimer(id) {
 }
 
 function rendu() {
-  $('liste').innerHTML = L.length ? L.map(e => {
-    const off = e.statut === false;
-    return `
-<div class="card el${off ? ' off' : ''}"><div>
-<b>${esc(e.nom)}</b>${off ? '<span class="badge">⛔ Désactivé</span>' : ''}
+  $('liste').innerHTML = L.length ? L.map(e => `
+<div class="card el"><div style="display:flex;gap:10px;align-items:flex-start;min-width:0">
+${logoValide(e.logo) ? `<img class="logo-s" src="${e.logo}" alt="Logo ${esc(e.nom)}">` : ''}<div style="min-width:0">
+<b>${esc(e.nom)}</b>
 <small>${esc((e.niveaux || []).join(' · ') || 'Niveau non défini')}${e.code ? ' · Code ' + esc(e.code) : ''}${e.numid ? ' · ID ' + esc(e.numid) : ''}</small>
 ${e.numero_permanent ? `<small>N° Permanent : ${esc(e.numero_permanent)}</small>` : ''}
 <small>🗺️ ${esc(e.province || '')}${e.ville ? ' · ' + esc(e.ville) : ''}${e.commune ? ' · ' + esc(e.commune) : ''}</small>
 ${e.adresse ? `<small>📍 ${esc(e.adresse)}</small>` : ''}
 ${e.telephone ? `<small>📞 ${esc(e.telephone)}</small>` : ''}
 ${e.chef ? `<small>👤 ${esc(e.chef)}</small>` : ''}
-</div>
+</div></div>
 <div class="b">
 <button class="sec" data-a="m" data-id="${esc(e.id)}">✎</button>
-${SUPER ? `<button class="sec" data-a="t" data-id="${esc(e.id)}">${off ? '▶ Activer' : '⏸ Désactiver'}</button>` : ''}
 ${SUPER ? `<button class="del" data-a="s" data-id="${esc(e.id)}">✕</button>` : ''}
-</div></div>`;
-  }).join('')
+</div></div>`).join('')
     : '<p style="text-align:center;opacity:.6">Aucun établissement</p>';
 }
 
@@ -193,7 +234,6 @@ $('ann').addEventListener('click', reinit);
 $('liste').addEventListener('click', e => {
   const b = e.target.closest('button'); if (!b || !b.dataset.a) return;
   if (b.dataset.a === 'm') modifier(b.dataset.id);
-  if (b.dataset.a === 't') basculer(b.dataset.id);
   if (b.dataset.a === 's') supprimer(b.dataset.id);
 });
 reinit();
