@@ -77,7 +77,7 @@ try {
     sb.from('presences').select('statut, date_appel').eq('inscription_id', el.id),
     sb.from('matieres').select('id, nom, coef, note_max').eq('classe_id', el.classe_id),
     sb.from('notes').select('matiere_id, periode, valeur').eq('inscription_id', el.id),
-    sb.from('frais').select('id, lib, montant, classe_id').eq('etablissement_id', el.etablissement_id).eq('annee_id', el.annee_id).order('date_creation'),
+    sb.from('frais').select('id, lib, montant, classe_id, obligatoire').eq('etablissement_id', el.etablissement_id).eq('annee_id', el.annee_id).order('date_creation'),
     sb.from('paiements').select('montant, date_paiement, frais_id').eq('inscription_id', el.id).order('date_paiement', { ascending: false })
   ]);
   const err = [rc, re, ra, rh, rp, rm, rn, rf, rpa].find(r => r.error);
@@ -172,19 +172,23 @@ try {
   const Pd = PA.reduce((s, p) => s + +p.montant, 0);
   const pct = D ? Math.min(100, Math.round(Pd / D * 100)) : 0;
   const reste = Math.max(0, D - Pd);
-  const solde = (D === 0) || (reste <= 0);
   const libF = id => (FR.find(f => f.id === id) || {}).lib || 'Frais';
   const payeF = id => PA.filter(p => p.frais_id === id).reduce((s, p) => s + +p.montant, 0);
-  const detailReste = FR.map(f => ({ lib: f.lib, reste: Math.max(0, +f.montant - payeF(f.id)) })).filter(x => x.reste > 0);
+  const detailReste = FR.map(f => ({ lib: f.lib, reste: Math.max(0, +f.montant - payeF(f.id)), obligatoire: f.obligatoire })).filter(x => x.reste > 0);
+  /* Seuls les frais cochés « obligatoire » bloquent le bulletin / relevé */
+  const dus = detailReste.filter(x => x.obligatoire && x.reste > 0.005);
+  const resteOblig = dus.reduce((s, x) => s + x.reste, 0);
+  const solde = !dus.length;
 
   /* ----- Bloc bulletin / relevé (3 états : indisponible / verrouillé / disponible) ----- */
   const blocBulletin = !modeleOk
     ? '<div class="blo">ℹ️ ' + esc(BULLETIN.MOTIF) + '</div><button class="btn" disabled>📥 ' + (UNIV ? 'Relevé indisponible' : 'Bulletin indisponible') + '</button>'
     : solde
-      ? '<p style="font-size:.9rem;margin:0 0 4px">✅ Les frais ' + (UNIV ? 'académiques' : 'scolaires') + ' sont soldés. ' + (UNIV ? 'Le relevé de notes peut être téléchargé et imprimé.' : 'Le bulletin officiel peut être téléchargé et imprimé.') + '</p>' +
+      ? '<p style="font-size:.9rem;margin:0 0 4px">✅ ' + (UNIV ? 'Le relevé de notes peut être téléchargé et imprimé.' : 'Le bulletin officiel peut être téléchargé et imprimé.') + '</p>' +
         '<button class="btn" id="btnBulletin">📥 ' + (UNIV ? 'Télécharger le relevé' : 'Télécharger le bulletin') + '</button>'
-      : '<p style="font-size:.9rem;margin:0 0 4px">🔒 ' + (UNIV ? 'Le relevé devient disponible' : 'Le bulletin devient disponible') + ' dès que tous les frais de l\'année sont réglés.</p>' +
-        '<div class="blo">💡 Reste à payer : <b>' + fmt(reste) + '</b><br>Présentez-vous au secrétariat avec ce montant pour débloquer ' + (UNIV ? 'le relevé' : 'le bulletin') + '.</div>' +
+      : '<p style="font-size:.9rem;margin:0 0 4px">🔒 ' + (UNIV ? 'Le relevé devient disponible' : 'Le bulletin devient disponible') + ' dès que les frais obligatoires sont payés.</p>' +
+        '<div class="blo">💡 À payer :<br>' + dus.map(x => '– ' + esc(x.lib) + ' : <b>' + fmt(x.reste) + '</b>').join('<br>') +
+        '<br>Total : <b>' + fmt(resteOblig) + '</b></div>' +
         '<button class="btn" disabled>📥 ' + (UNIV ? 'Relevé verrouillé' : 'Bulletin verrouillé') + '</button>';
 
   /* ----- Rendu principal ----- */
@@ -228,7 +232,7 @@ try {
   /* ===== Bulletin officiel RDC / Relevé de notes ===== */
   async function ouvrirBulletin() {
     if (!modeleOk) return alert(BULLETIN.MOTIF);
-    if (!solde) return alert('Le ' + MOT + ' est verrouillé : il reste ' + fmt(reste) + ' à payer.');
+    if (!solde) return alert('Le ' + MOT + ' est verrouillé : il reste ' + fmt(resteOblig) + ' à payer.');
     // Rang dans la classe (bulletin scolaire seulement) : calculé par la base, sans exposer les notes des camarades
     let rang = '', nEl = '';
     if (!UNIV) {
