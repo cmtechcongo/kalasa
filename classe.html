@@ -33,12 +33,14 @@
 <select id="annee"></select>
 <label>Niveau/Dégré</label>
 <select id="type"></select>
-<label>Nom de la classe * (ex : 1er A ou 1er HP)</label>
-<input id="nom" autocomplete="off">
+<label>Nom de la classe * (choisir dans la liste ou saisir)</label>
+<input id="nom" list="ln" autocomplete="off" placeholder="Choisir ou saisir le nom de la classe">
+<datalist id="ln"></datalist>
 <!-- Visible et accessible uniquement si Niveau = Humanité ou Université -->
 <div id="blocOption">
 <label>Option / Faculté</label>
-<input id="option" placeholder="Ex : Pédagogie générale" disabled autocomplete="off">
+<input id="option" list="lo" placeholder="Ex : Pédagogie générale" disabled autocomplete="off">
+<datalist id="lo"></datalist>
 </div>
 <!-- Toujours visible, quel que soit le niveau (liste remplie depuis bulletin-modele.js) -->
 <label>Modèle de bulletin</label>
@@ -69,6 +71,33 @@ const NIV = ['Maternelle', 'Élémentaire', 'Moyen', 'Terminal', 'Cycle terminal
 const AVEC_OPTION = ['Humanité', 'Université']; // niveaux qui ont une Option / Faculté
 const DEF_TYPE = 'Terminal';
 
+/* ===== Noms de classes proposés selon le niveau (générés ici) =====
+   Pour changer : modifier NOMS_NIVEAU. Le champ « Nom » accepte aussi une saisie libre. */
+const SEC4 = ['A', 'B', 'C', 'D'], SEC2 = ['A', 'B'];
+const grille = (pref, annees, suff, secs) => annees.flatMap(a => secs.map(s => `${a}${pref}${suff} ${s}`));
+const NOMS_NIVEAU = {
+  'Maternelle':     () => grille(' ', ['1ère', '2ème', '3ème'], 'Maternelle', SEC4).map(n => n.replace('  ', ' ')),
+  'Élémentaire':    () => grille(' ', ['1ère', '2ème'], 'année', SEC4),
+  'Moyen':          () => grille(' ', ['3ème', '4ème'], 'année', SEC4),
+  'Terminal':       () => grille(' ', ['5ème', '6ème'], 'année', SEC4),
+  'Cycle terminal': () => grille(' ', ['7ème', '8ème'], 'année', SEC4),
+  'Humanité':       () => grille(' ', ['1ère', '2ème', '3ème', '4ème'], 'année', SEC2),
+  'Université':     () => ['L1', 'L2', 'L3', 'M1', 'M2', 'D1', 'D2', 'D3', 'D4']
+};
+
+/* ===== Options des Humanités (toutes, avec ou sans modèle de bulletin) ===== */
+const OPTIONS_HUM = [
+  'Agriculture générale', 'Arts plastiques', 'Coiffure', 'Commerciale & Gestion', 'Construction',
+  'Coupe et couture', 'Éducation physique', 'Électricité générale', 'Foresterie', 'Hôtellerie et restauration',
+  'Hydro-pneumatique', 'Industries agricoles', 'Latin – Grec', 'Latin – Mathématiques', 'Latin – Philosophie',
+  'Mécanique automobile', 'Mécanique / Machines-outils', 'Menuiserie – Ébénisterie', 'Musique', 'Nutrition',
+  'Pêche et navigation', 'Pédagogie générale', 'Pédagogie maternelle', 'Pédagogie pré-scolaire', 'Scientifique',
+  'Secrétariat & administration', 'Sociale', 'Technique d\'hébergement', 'Vétérinaire'
+];
+/* Option dont le libellé du modèle est différent (clé normalisée → fragment du libellé du modèle) */
+const ALIAS_OPTION = { 'mecanique machines outils': 'mecanique generale' };
+const norm = t => String(t ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+
 let ETABS = [], ANNEES = [], L = [], eid = null;
 const nomE = id => (ETABS.find(e => e.id === id) || {}).nom || '—';
 const nomA = id => (ANNEES.find(a => a.id === id) || {}).lib || '—';
@@ -95,6 +124,47 @@ function majTypes(sel) {
   majOption();
 }
 
+/* Liste des noms proposés pour le niveau choisi */
+function majNoms() {
+  const f = NOMS_NIVEAU[$('type').value];
+  $('ln').innerHTML = (f ? f() : []).map(n => `<option value="${esc(n)}">`).join('');
+}
+
+/* Catégorie (niveau) d'un modèle de bulletin, d'après son libellé */
+function niveauDuModele(m) {
+  const l = (m && m.label) || '';
+  if ((m && m.type === 'universite') || /universit|LMD/i.test(l)) return 'Université';
+  if (/cycle terminal|CTEB|8(è|e)me ann/i.test(l)) return 'Cycle terminal';
+  if (/degr[ée] terminal/i.test(l)) return 'Terminal';
+  if (/degr[ée] moyen/i.test(l)) return 'Moyen';
+  if (/[ée]l[ée]mentaire/i.test(l)) return 'Élémentaire';
+  return 'Humanité';
+}
+
+/* Modèles de bulletin proposés : ceux du niveau ; en Humanité, filtrés par option + année de la classe */
+function majModeles(sel) {
+  const t = $('type').value, cur = sel !== undefined ? sel : $('modeleBul').value;
+  let liste = Object.entries(MODELES).filter(([k, m]) => niveauDuModele(m) === t);
+  if (t === 'Humanité') {
+    const o = norm($('option').value), cle = ALIAS_OPTION[o] || o;
+    const an = ($('nom').value.match(/\d/) || [])[0];
+    liste = liste.filter(([k, m]) => {
+      const parts = String(m.label).split('·');
+      const annees = (parts[0].match(/\d/g) || []);
+      const opt = norm(parts.slice(1).join(' '));
+      if (cle && !(opt && (opt.includes(cle) || cle.includes(opt)))) return false;
+      if (an && annees.length && !annees.includes(an)) return false;
+      return true;
+    });
+  }
+  if (cur && MODELES[cur] && !liste.some(([k]) => k === cur)) liste.push([cur, MODELES[cur]]); // garde le modèle déjà enregistré
+  $('modeleBul').innerHTML = '<option value="">Aucun (bulletin indisponible)</option>' +
+    liste.map(([k, m]) => `<option value="${esc(k)}">${esc(m.label)} (${esc(m.ref)})</option>`).join('');
+  let v = liste.some(([k]) => k === cur) ? cur : '';
+  if (!v && t === 'Humanité' && liste.length === 1) v = liste[0][0]; // un seul modèle possible : choisi d'office
+  $('modeleBul').value = v;
+}
+
 /* Option / Faculté : visible + modifiable seulement pour « Humanité » ou « Université » */
 function majOption() {
   const t = $('type').value, h = AVEC_OPTION.includes(t);
@@ -102,6 +172,9 @@ function majOption() {
   $('option').disabled = !h;
   $('option').placeholder = t === 'Université' ? 'Ex : Faculté de Droit' : 'Ex : Pédagogie générale';
   if (!h) $('option').value = '';
+  $('lo').innerHTML = t === 'Humanité' ? OPTIONS_HUM.map(o => `<option value="${esc(o)}">`).join('') : '';
+  majNoms();
+  majModeles();
 }
 
 /* Suggestions de titulaires : enseignants du personnel de l'établissement (saisie libre possible) */
@@ -114,8 +187,6 @@ async function chargerTitulaires() {
 }
 
 async function init() {
-  $('modeleBul').innerHTML = '<option value="">Aucun (bulletin indisponible)</option>' +
-    Object.entries(MODELES).map(([k, m]) => `<option value="${esc(k)}">${esc(m.label)} (${esc(m.ref)})</option>`).join('');
   const [re, ra] = await Promise.all([
     sb.from('etablissements').select('id, nom, niveaux').order('nom'),
     sb.from('annees_scolaires').select('id, lib, debut, active').order('debut', { ascending: false })
@@ -176,10 +247,10 @@ async function enregistrer(e) {
 
 function reinit() {
   ['nom', 'option', 'titulaire', 'max'].forEach(c => $(c).value = '');
-  $('modeleBul').value = '';
   $('annee').value = anneeDefaut();
   eid = null;
   majTypes(DEF_TYPE);
+  majModeles('');
   $('t').textContent = 'Nouvelle classe';
   $('ann').style.display = 'none';
 }
@@ -192,7 +263,7 @@ function modifier(id) {
   majTypes(x.type);
   $('nom').value = x.nom;
   $('option').value = x.option_faculte || '';
-  $('modeleBul').value = x.modele_bulletin || '';
+  majModeles(x.modele_bulletin || '');
   $('titulaire').value = x.titulaire || '';
   $('max').value = x.effectif_max || '';
   eid = id;
@@ -234,7 +305,9 @@ ${GERE ? `<div class="b"><button class="sec" data-a="m" data-id="${esc(c.id)}">�
 $('f').addEventListener('submit', enregistrer);
 $('ann').addEventListener('click', reinit);
 $('etab').addEventListener('change', () => { majTypes(); chargerTitulaires(); rendu(); });
-$('type').addEventListener('change', majOption);
+$('type').addEventListener('change', () => { majOption(); });
+$('nom').addEventListener('input', () => majModeles());
+$('option').addEventListener('input', () => majModeles());
 $('filtre').addEventListener('change', rendu);
 $('liste').addEventListener('click', e => {
   const b = e.target.closest('button'); if (!b || !b.dataset.a) return;
