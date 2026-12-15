@@ -1,0 +1,15 @@
+{
+  "name": "KALASA - Gestion scolaire",
+  "short_name": "KALASA",
+  "lang": "fr",
+  "id": "./",
+  "start_url": "./demarrage.html",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#0b3d91",
+  "theme_color": "#0b3d91",
+  "icons": [
+    { "src": "icone.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" },
+    { "src": "icone.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "maskable" }
+  ]
+}
