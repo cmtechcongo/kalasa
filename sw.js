@@ -1,13 +1,15 @@
 // KALASA - service worker
-const CACHE = 'kalasa-v3';
+const CACHE = 'kalasa-v4';
 const BASE = [
-  './', 'demarrage.html', 'login.html', 'manifest.json', 'pwa.js',
-  'kalasa.css', 'kalasa-db.js', 'kalasa-ui.js',
-  'icone-192.png', 'icone-512.png', 'icone-maskable-512.png', 'apple-touch-icon.png'
+  './', 'demarrage.html', 'login.html', 'index.html', 'presence.html', 'note.html',
+  'horaire.html', 'classe.html', 'eleve.html', 'espace-eleve.html', 'espace-parent.html',
+  'manifest.json', 'pwa.js', 'kalasa.css', 'kalasa-db.js', 'kalasa-ui.js',
+  'kalasa-doc.js', 'kalasa-verif.js', 'bulletin-modele.js',
+  'icone-192.png', 'icone-512.png', 'icone-maskable-512.png', 'apple-touch-icon.png',
+  'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm'
 ];
 const CDN = ['cdn.jsdelivr.net', 'esm.sh', 'cdnjs.cloudflare.com'];
 
-// Installation : un fichier absent ne bloque pas les autres
 self.addEventListener('install', e => {
   e.waitUntil(
     caches.open(CACHE)
@@ -16,7 +18,6 @@ self.addEventListener('install', e => {
   );
 });
 
-// Activation : suppression des anciens caches
 self.addEventListener('activate', e => {
   e.waitUntil(
     caches.keys()
