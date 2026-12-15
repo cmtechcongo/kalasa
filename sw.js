@@ -1,10 +1,13 @@
-const CACHE = 'kalasa-v1';
+// KALASA - service worker
+const CACHE = 'kalasa-v3';
 const BASE = [
-  './', 'demarrage.html', 'login.html', 'manifest.json', 'icone.svg',
-  'kalasa.css', 'kalasa-db.js', 'kalasa-ui.js', 'pwa.js'
+  './', 'demarrage.html', 'login.html', 'manifest.json', 'pwa.js',
+  'kalasa.css', 'kalasa-db.js', 'kalasa-ui.js',
+  'icone-192.png', 'icone-512.png', 'icone-maskable-512.png', 'apple-touch-icon.png'
 ];
 const CDN = ['cdn.jsdelivr.net', 'esm.sh', 'cdnjs.cloudflare.com'];
 
+// Installation : un fichier absent ne bloque pas les autres
 self.addEventListener('install', e => {
   e.waitUntil(
     caches.open(CACHE)
@@ -13,14 +16,18 @@ self.addEventListener('install', e => {
   );
 });
 
+// Activation : suppression des anciens caches
 self.addEventListener('activate', e => {
   e.waitUntil(
     caches.keys()
-      .then(k => Promise.all(k.filter(n => n.startsWith('kalasa-') && n !== CACHE).map(n => caches.delete(n))))
+      .then(noms => Promise.all(
+        noms.filter(n => n.startsWith('kalasa-') && n !== CACHE).map(n => caches.delete(n))
+      ))
       .then(() => self.clients.claim())
   );
 });
 
+// Réseau d'abord, copie locale si hors connexion
 self.addEventListener('fetch', e => {
   const req = e.request;
   if (req.method !== 'GET') return;
@@ -32,12 +39,15 @@ self.addEventListener('fetch', e => {
     const cache = await caches.open(CACHE);
     try {
       const rep = await fetch(req);
-      if (rep.ok) cache.put(req, rep.clone());
+      if (rep.ok) e.waitUntil(cache.put(req, rep.clone()));
       return rep;
     } catch {
       const copie = await cache.match(req, { ignoreSearch: local });
       if (copie) return copie;
-      if (req.mode === 'navigate') return (await cache.match('demarrage.html')) || Response.error();
+      if (req.mode === 'navigate') {
+        const accueil = await cache.match('demarrage.html');
+        if (accueil) return accueil;
+      }
       return Response.error();
     }
   })());
