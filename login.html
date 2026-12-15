@@ -127,14 +127,14 @@ const retour = (() => {
 
 $('oeil').onclick = () => { const i = $('m1'); i.type = i.type === 'password' ? 'text' : 'password'; };
 
-/* 2. Déjà connecté ? (sans boucle de redirection) */
+/* 2. Déjà connecté ? (en ligne ou hors connexion, sans boucle de redirection) */
 try {
   const { data: { session } } = await sb.auth.getSession();
   const c = contexte();
-  if (session && c && c.exp > Date.now()) {
+  if ((session || !navigator.onLine) && c && c.exp > Date.now()) {
     const p = await ouvrirSession();
     if (p && p.actif) {
-      if (retour) {
+      if (retour && navigator.onLine) {
         diag.textContent = 'Connecté en tant que ' + p.nom_complet + '. La page « ' + retour +
           ' » n\'est pas encore compatible avec la nouvelle connexion : elle te renvoie ici.';
       } else {
@@ -170,6 +170,7 @@ verrou();
 /* 4. Connexion */
 async function entrer() {
   if (attente() > 0) return;
+  if (!navigator.onLine) { msg('Une première connexion exige Internet.'); return; }
   msg(''); btn.disabled = true; btn.textContent = 'Connexion…';
   const id = $('id').value.trim(), mdp = $('m1').value;
 
