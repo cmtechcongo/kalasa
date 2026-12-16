@@ -1,5 +1,7 @@
 import { sb, exigerSession, contexte, garder, deconnexion } from './kalasa-db.js';
 
+import { ajouterAuMenu } from './kalasa-parametres.js';
+
 /* ===== Pages du menu ===== */
 const PAGES = [['index', '🏠 Accueil'], ['etablissement', '🏫 Établ.'], ['annee', '📅 Années'], ['classe', '👥 Classes/Promotion'], ['eleve', '🧒 Élèves'],
 ['parent', '👨‍👩‍👧 Parents'], ['personnel', '🧑‍🏫 Personnel'], ['presence', '✅ Présences'], ['note', '📝 Notes'],
@@ -49,6 +51,9 @@ n.setAttribute('aria-label', 'Menu KALASA');
 n.innerHTML = '<div class="brand">KALASA</div>' +
   PAGES.filter(([f]) => permis(f))
     .map(([f, l]) => `<a href="${f}.html"${f === cur ? ' class="on" aria-current="page"' : ''}>${l}</a>`).join('');
+
+
+ajouterAuMenu(n);
 
 const ov = document.createElement('div'); ov.className = 'navov'; document.body.appendChild(ov);
 const h = document.querySelector('body>header') || document.querySelector('header');
