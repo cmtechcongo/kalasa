@@ -1,55 +1,65 @@
-// KALASA - service worker
-const CACHE = 'kalasa-v4';
-const BASE = [
-  './', 'demarrage.html', 'login.html', 'index.html', 'presence.html', 'note.html',
-  'horaire.html', 'classe.html', 'eleve.html', 'espace-eleve.html', 'espace-parent.html',
-  'manifest.json', 'pwa.js', 'kalasa.css', 'kalasa-db.js', 'kalasa-ui.js',
-  'kalasa-doc.js', 'kalasa-verif.js', 'bulletin-modele.js',
-  'icone-192.png', 'icone-512.png', 'icone-maskable-512.png', 'apple-touch-icon.png',
-  'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm'
-];
-const CDN = ['cdn.jsdelivr.net', 'esm.sh', 'cdnjs.cloudflare.com'];
+const CACHE = 'kalasa-v7';
+
+const FICHIERS = [
+  './', 'demarrage', 'login', 'etablissement', 'annee', 'classe', 'eleve',
+  'parent', 'personnel', 'presence', 'note', 'horaire', 'finance', 'message',
+  'audit', 'droits', 'utilisateurs', 'activation', 'activation-parent',
+  'espace-eleve', 'espace-parent', 'secretariat'
+].map(p => p === './' ? p : p + '.html').concat([
+  'kalasa-db.js', 'kalasa-ui.js', 'kalasa-doc.js', 'kalasa-verif.js',
+  'bulletin-modele.js', 'kalasa.css', 'manifest.json'
+]);
+
+// Même clé pour /note.html, /note et /note?x=1
+function cle(adresse) {
+  const u = new URL(adresse, self.registration.scope);
+  if (u.origin !== self.location.origin) return u.href;
+  return u.origin + u.pathname.replace(/\.html$/, '').replace(/\/index$/, '/');
+}
+
+async function garder(adresse, reponse) {
+  if (!reponse.ok) return;
+  // Une réponse redirigée doit être reconstruite avant la mise en cache
+  const copie = reponse.redirected
+    ? new Response(await reponse.blob(), { status: 200, headers: reponse.headers })
+    : reponse;
+  const cache = await caches.open(CACHE);
+  await cache.put(cle(adresse), copie);
+}
 
 self.addEventListener('install', e => {
   e.waitUntil(
-    caches.open(CACHE)
-      .then(c => Promise.allSettled(BASE.map(f => c.add(f))))
-      .then(() => self.skipWaiting())
+    Promise.allSettled(FICHIERS.map(async f =>
+      garder(f, await fetch(f, { cache: 'reload' }))
+    )).then(() => self.skipWaiting())
   );
 });
 
 self.addEventListener('activate', e => {
   e.waitUntil(
     caches.keys()
-      .then(noms => Promise.all(
-        noms.filter(n => n.startsWith('kalasa-') && n !== CACHE).map(n => caches.delete(n))
-      ))
+      .then(noms => Promise.all(noms
+        .filter(n => n.startsWith('kalasa') && n !== CACHE)
+        .map(n => caches.delete(n))))
       .then(() => self.clients.claim())
   );
 });
 
-// Réseau d'abord, copie locale si hors connexion
 self.addEventListener('fetch', e => {
   const req = e.request;
-  if (req.method !== 'GET') return;
   const url = new URL(req.url);
-  const local = url.origin === location.origin;
-  if (!local && !CDN.includes(url.hostname)) return; // Supabase n'est jamais mis en cache
+  if (req.method !== 'GET' || !url.protocol.startsWith('http')) return;
+  // Les données Supabase ne passent jamais par le cache
+  if (url.hostname.endsWith('.supabase.co')) return;
 
   e.respondWith((async () => {
-    const cache = await caches.open(CACHE);
     try {
       const rep = await fetch(req);
-      if (rep.ok) e.waitUntil(cache.put(req, rep.clone()));
+      if (!rep.redirected) e.waitUntil(garder(req.url, rep.clone()));
       return rep;
-    } catch {
-      const copie = await cache.match(req, { ignoreSearch: local });
-      if (copie) return copie;
-      if (req.mode === 'navigate') {
-        const accueil = await cache.match('demarrage.html');
-        if (accueil) return accueil;
-      }
-      return Response.error();
+    } catch (err) {
+      const cache = await caches.open(CACHE);
+      return (await cache.match(cle(req.url))) || Response.error();
     }
   })());
 });
