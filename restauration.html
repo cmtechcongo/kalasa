@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Restauration KALASA</title>
+<link rel="stylesheet" href="kalasa.css">
+</head>
+<body>
+<main style="padding:16px">
+  <h2>Restauration</h2>
+  <input type="file" id="f" accept=".json">
+  <p><button id="s" type="button">1. Simuler</button>
+     <button id="r" type="button" disabled>2. Restaurer</button></p>
+  <pre id="etat" style="white-space:pre-wrap"></pre>
+</main>
+<script type="module">
+import { sb, exigerSession } from './kalasa-db.js';
+await exigerSession(['admin']);
+const $ = id => document.getElementById(id);
+
+async function lancer(simulation) {
+  const fichier = $('f').files[0];
+  if (!fichier || !navigator.onLine) {
+    $('etat').textContent = 'Choisissez un fichier et connectez Internet.';
+    return;
+  }
+  $('s').disabled = $('r').disabled = true;
+  $('etat').textContent = 'En cours…';
+  try {
+    const { tables } = JSON.parse(await fichier.text());
+    const { data, error } = await sb.rpc('kalasa_restaurer',
+      { p_tables: tables, p_simulation: simulation });
+    if (error) throw error;
+    $('etat').textContent = (simulation ? 'Serait restauré :\n' : 'Restauré :\n')
+      + JSON.stringify(data, null, 2);
+    $('r').disabled = !simulation || !Object.keys(data).length;
+  } catch (e) {
+    $('etat').textContent = 'Échec, rien n’a été modifié : ' + e.message;
+  }
+  $('s').disabled = false;
+}
+
+$('f').onchange = () => { $('r').disabled = true; };
+$('s').onclick = () => lancer(true);
+$('r').onclick = () => confirm('Restaurer les lignes manquantes ?') && lancer(false);
+</script>
+</body>
+</html>
