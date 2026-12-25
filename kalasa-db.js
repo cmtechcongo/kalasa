@@ -6,7 +6,10 @@ export const SUPABASE_KEY = 'sb_publishable_n_WNZW31QaI9U1ZA4hI9SA_CjMzHkL-';
 /* ═════════ HORS CONNEXION ═════════ */
 
 // Tables dont les enregistrements peuvent attendre le retour du réseau
-const TABLES_HORS_LIGNE = ['presences', 'notes', 'horaires'];
+const TABLES_HORS_LIGNE = ['presences', 'notes', 'horaires',
+  'inscriptions', 'parents', 'parent_eleves', 'personnel'];
+// Tables où l'identifiant est créé sur le téléphone, pour lier les fiches sans réseau
+const AVEC_ID = ['inscriptions', 'parents', 'personnel', 'horaires'];
 // Fonctions SQL en lecture seule : leur réponse peut être gardée en mémoire
 const RPC_LECTURE = ['kalasa_ouvrir_session', 'kalasa_enseignants', 'kalasa_mes_classes',
   'kalasa_peut_appel', 'kalasa_mon_inscription', 'kalasa_mon_emploi', 'kalasa_mon_rang'];
@@ -90,7 +93,23 @@ async function mettreEnFile(url, init, entetes) {
   });
 }
 
+function ajouterId(url, init) {
+  const u = new URL(url);
+  const table = u.pathname.split('/rest/v1/')[1];
+  if (init.method !== 'POST' || !AVEC_ID.includes(table)
+      || u.searchParams.has('on_conflict') || !init.body) return [url, init];
+  const completer = ligne => ({ id: crypto.randomUUID(), ...ligne });
+  const corps = [].concat(JSON.parse(init.body)).map(completer);
+  const colonnes = u.searchParams.get('columns');
+  if (colonnes && !colonnes.split(',').includes('"id"')) {
+    u.searchParams.set('columns', colonnes + ',"id"');
+  }
+  const body = JSON.stringify(init.body.trim().startsWith('[') ? corps : corps[0]);
+  return [u.href, { ...init, body }];
+}
+
 async function ecrire(url, init, entetes) {
+  [url, init] = ajouterId(url, init);
   // D'abord les anciens enregistrements, pour garder le bon ordre
   if (navigator.onLine) await synchroniser();
   const reste = (await enAttente()).some(x => !x.erreur);
@@ -287,3 +306,7 @@ export async function exigerSession(rolesAutorises) {
   garder(ctx);
   return ctx;
 }
+
+/* ═════════ SERVICE WORKER ═════════ */
+
+navigator.serviceWorker?.register('sw.js');
