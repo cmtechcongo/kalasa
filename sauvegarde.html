@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sauvegarde KALASA</title>
+<link rel="stylesheet" href="kalasa.css">
+</head>
+<body>
+<main style="padding:16px">
+  <h2>Sauvegarde des données</h2>
+  <p>Ce fichier contient des données confidentielles. Gardez-le en lieu sûr.</p>
+  <button id="b" type="button" style="width:100%;padding:14px">Télécharger</button>
+  <p id="etat"></p>
+</main>
+<script type="module">
+import { sb, exigerSession } from './kalasa-db.js';
+
+const ctx = await exigerSession(['admin']);
+const b = document.getElementById('b');
+const etat = document.getElementById('etat');
+if (!ctx.est_super) { b.disabled = true; etat.textContent = 'Réservé au super admin.'; }
+
+const TABLES = ['etablissements','annees_scolaires','classes','inscriptions',
+  'parents','parent_eleves','personnel','matieres','notes','horaires','presences',
+  'frais','paiements','depenses','salaires','demandes_inscription','journal_audit',
+  'messages_envoyes','verrous_periodes','surveillant_classes','profils',
+  'utilisateur_etablissements','droits_roles'];
+
+async function lireTout(t) {
+  const lignes = [];
+  let trier = true;
+  while (true) {
+    let q = sb.from(t).select('*', { count: 'exact' })
+      .range(lignes.length, lignes.length + 999);
+    if (trier) q = q.order('id');
+    const { data, error, count } = await q;
+    if (error && trier && error.code === '42703') { trier = false; continue; }
+    if (error) throw new Error(t + ' : ' + error.message);
+    lignes.push(...data);
+    if (lignes.length >= count) return lignes;
+    if (!data.length) throw new Error(t + ' : lecture incomplète');
+  }
+}
+
+b.onclick = async () => {
+  if (!navigator.onLine) { etat.textContent = 'Connexion Internet requise.'; return; }
+  b.disabled = true;
+  try {
+    const tables = {};
+    for (const t of TABLES) {
+      etat.textContent = 'Lecture : ' + t + '…';
+      tables[t] = await lireTout(t);
+    }
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob(
+      [JSON.stringify({ date: new Date().toISOString(), tables })],
+      { type: 'application/json' }));
+    a.download = 'kalasa-' + new Date().toISOString().slice(0, 10) + '.json';
+    a.click();
+    etat.textContent = 'Terminé : ' + Object.values(tables)
+      .reduce((n, l) => n + l.length, 0) + ' lignes.';
+  } catch (e) {
+    etat.textContent = 'Échec, aucun fichier créé. ' + e.message;
+  }
+  b.disabled = false;
+};
+</script>
+</body>
+</html>
