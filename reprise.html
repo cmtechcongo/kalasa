@@ -1,0 +1,20 @@
+<!doctype html>
+<meta charset="utf-8">
+<p>Reprise en cours…</p>
+<script>
+const r = indexedDB.open('kalasa-hors-ligne', 1);
+r.onsuccess = () => {
+  const t = r.result.transaction('file', 'readwrite');
+  t.objectStore('file').openCursor().onsuccess = e => {
+    const c = e.target.result;
+    if (!c) return;
+    const x = c.value;
+    if (x.erreur && x.erreur.includes('matricule_key')) {
+      delete x.erreur;
+      c.update(x);
+    }
+    c.continue();
+  };
+  t.oncomplete = () => location.replace('eleve.html');
+};
+</script>
